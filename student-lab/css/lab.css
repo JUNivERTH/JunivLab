@@ -134,3 +134,26 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .gallery-list-title{font-size:19px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Editorial placement: star and pin are distinct, one-click toggles. */
+.placement-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:15px;padding-top:14px;border-top:1px solid var(--line)}
+.placement-tab{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:7px 13px;background:#101a28;border-color:#38495e;color:#c5d4e5;border-radius:9px;font-size:13px}
+.placement-tab[aria-pressed="true"]{border-color:#71d9e3;background:#153b48;color:#d8fbff}
+.tab-count{min-width:20px;line-height:20px;border-radius:6px;padding:0 5px;background:#ffffff12;text-align:center;font-variant-numeric:tabular-nums}
+.placement-admin-note{margin:8px 0 0;word-break:keep-all}
+.admin-action-stack{display:flex;flex-direction:column;gap:9px;min-width:0}
+.placement-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.placement-toggle{display:flex;justify-content:center;align-items:center;gap:5px;min-height:42px;padding:8px 6px;white-space:nowrap;font-size:13px;border:1px solid #43566e;border-radius:9px;background:#172536;color:#cbd9e8}
+.placement-toggle .placement-icon{font-size:17px;line-height:1}
+.recommend-toggle[aria-pressed=true]{color:#ffe0a0;background:#3c301b;border-color:#ad863d}
+.pin-toggle[aria-pressed=true]{color:#b6f8ff;background:#153b49;border-color:#54aebd}
+.placement-toggle:disabled{opacity:.5;cursor:not-allowed}
+.badge.pinned{color:#b7f7ff;border-color:#4ca4b5;background:#173844}
+.placement-metrics{display:flex;flex-wrap:wrap;gap:5px 12px;color:#a7bbd1;font-size:12px;margin-top:7px;font-variant-numeric:tabular-nums}
+.engagement-score{color:#ffdc89}
+.pinned-panel{background:linear-gradient(145deg,#123143bb,#141d2e);border-color:#447f90}
+.pinned-panel .section-head{color:#b6f5ff}
+.placement-heading{display:flex;align-items:center;justify-content:space-between}
+.placement-note{margin:-4px 0 13px;word-break:keep-all}
+@media(max-width:900px){.admin-action-stack{grid-column:2}.admin-action-stack .admin-row-actions{grid-column:auto}}
+@media(max-width:650px){.admin-action-stack{grid-column:1/-1}.placement-tabs{gap:6px}.placement-tab{flex:1;padding:6px 8px}.placement-toggle{font-size:13px}.placement-note{font-size:12px}}

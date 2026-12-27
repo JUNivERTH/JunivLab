@@ -14,7 +14,7 @@ const MODES = ["기본모드","게임모드","통합모드"];
 const KINDS = ["좋았던 점","개선하면 좋을 점","물리학적 질문","기타 의견"];
 const REACTIONS = ["understand","fun","creative","physics","support"];
 const VCOLS = "id,project_id,revision,state,info,file_path,file_size,original_filename,created_at,submitted_at,approved_at,reviewed_at,review_note,thumbnail_path,thumb_state,thumb_attempts";
-const PCOLS = "id,created_at,updated_at,published_version,pending_version,hidden,deleted,featured_order";
+const PCOLS = "id,created_at,updated_at,published_version,pending_version,hidden,deleted,featured_order,pinned_at";
 const idRE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 class Fail extends Error { constructor(msg:string,public status=400){super(msg)} }
 function must(ok:unknown,msg="입력값을 확인해 주세요.",status=400){if(!ok)throw new Fail(msg,status)}
@@ -95,19 +95,19 @@ function page(n:any){const v=Number(n||0);must(Number.isInteger(v)&&v>=0&&v<1000
 
 async function dispatch(req:Request,a:any){
  const action=str(a.action,40,true);
- if(action==="health")return {configured:true,member_number:true,categories_v2:true,thumbnail_v2:true,feedback_snapshot:true,title_verbatim:true,upload_enabled:(await settings()).upload_enabled};
+ if(action==="health")return {configured:true,member_number:true,categories_v2:true,thumbnail_v2:true,feedback_snapshot:true,title_verbatim:true,placement_v2:true,upload_enabled:(await settings()).upload_enabled};
  if(action==="list"){
   const n=page(a.page), size=48;
-  const rows=unwrap(await db.from("jl_projects").select(PCOLS).eq("hidden",false).eq("deleted",false).not("published_version","is",null).order("featured_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}).order("id",{ascending:true}).range(n*size,(n+1)*size-1));
+  const rows=unwrap(await db.from("jl_projects").select(PCOLS).eq("hidden",false).eq("deleted",false).not("published_version","is",null).order("pinned_at",{ascending:false,nullsFirst:false}).order("featured_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}).order("id",{ascending:true}).range(n*size,(n+1)*size-1));
   const [vs,c]=await Promise.all([getVersions(rows.map((p:any)=>p.published_version)),counts(rows.map((p:any)=>p.id))]), m=new Map(vs.map((v:any)=>[v.id,v]));
   const imgs=await thumbUrls(vs.map((v:any)=>v.thumbnail_path));
-  return {items:rows.filter((p:any)=>m.has(p.published_version)).map((p:any)=>{const v:any=m.get(p.published_version);return{id:p.id,info:safeInfo(v.info),revision:v.revision,published_at:v.approved_at,featured_order:p.featured_order,thumbnail:imgs[v.thumbnail_path]||null,counts:c[p.id]}}),more:rows.length===size};
+  return {items:rows.filter((p:any)=>m.has(p.published_version)).map((p:any)=>{const v:any=m.get(p.published_version);return{id:p.id,info:safeInfo(v.info),revision:v.revision,published_at:v.approved_at,featured_order:p.featured_order,pinned_at:p.pinned_at??null,thumbnail:imgs[v.thumbnail_path]||null,counts:c[p.id]}}),more:rows.length===size};
  }
  if(action==="detail"){
   const p=await project(uuid(a.id),true);
   const visitor=a.visitor?uuid(a.visitor):null;
   const [v,c,s,f]=await Promise.all([version(p.published_version),counts([p.id]),settings(),visitor?publicFeedback(p.id,visitor):Promise.resolve(null)]);
-  return {id:p.id,info:safeInfo(v.info),revision:v.revision,version_id:v.id,published_at:v.approved_at,featured_order:p.featured_order,counts:c[p.id],feedback_open:s.comments_enabled,...(f?{feedback:f}:{}),...(a.include_file?{file_url:await fileUrl(v.file_path)}:{})};
+  return {id:p.id,info:safeInfo(v.info),revision:v.revision,version_id:v.id,published_at:v.approved_at,featured_order:p.featured_order,pinned_at:p.pinned_at??null,counts:c[p.id],feedback_open:s.comments_enabled,...(f?{feedback:f}:{}),...(a.include_file?{file_url:await fileUrl(v.file_path)}:{})};
  }
  if(action==="feedback_snapshot"){
   const p=await project(uuid(a.id),true),visitor=uuid(a.visitor);
@@ -206,6 +206,16 @@ async function dispatch(req:Request,a:any){
    unwrap(await db.from("jl_versions").update(patch).eq("id",v.id));
    if(patch.thumbnail_path&&v.thumbnail_path)await thumbs.remove([v.thumbnail_path]);
    return{ok:true};
+  }
+  // Independent, idempotent recommendation and pin controls.
+  if(action==="admin_placement"){
+   const id=uuid(a.id),p=await project(id),patch:any={};
+   must(typeof a.recommended==="boolean"||typeof a.pinned==="boolean","추천 또는 고정 상태를 지정하세요.");
+   if(a.recommended===true||a.pinned===true)must(p.published_version&&!p.hidden,"공개 중인 작품만 추천하거나 고정할 수 있습니다.");
+   if(typeof a.recommended==="boolean")patch.featured_order=a.recommended?(p.featured_order??1):null;
+   if(typeof a.pinned==="boolean")patch.pinned_at=a.pinned?(p.pinned_at??new Date().toISOString()):null;
+   const saved=unwrap(await db.from("jl_projects").update(patch).eq("id",id).eq("deleted",false).select("featured_order,pinned_at").single());
+   return{ok:true,...saved};
   }
   if(action==="admin_feature"){
    const id=uuid(a.id),p=await project(id),order=a.order===null?null:Number(a.order);
