@@ -96,3 +96,5 @@ input[type=file]{height:auto;max-width:100%}textarea{min-height:90px;line-height
 }
 .group-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 @media(max-width:650px){.nav a,button.nav-refresh{min-height:44px}.review-thumbnail{max-width:100%}}
+/* Keep the two row actions aligned side by side; both controls retain a 44px touch target. */
+.action-set.equal-actions.admin-row-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
