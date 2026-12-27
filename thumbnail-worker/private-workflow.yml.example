@@ -1,0 +1,25 @@
+# Copy only into a private worker repository, put worker files at its root.
+name: JunivLab secure thumbnail batch
+on:
+  workflow_dispatch:
+  # Optional AFTER testing and checking Actions minutes budget:
+  # schedule:
+  #   - cron: '20 0-7 * * 1-5'
+permissions:
+  contents: read
+concurrency:
+  group: junivlab-thumbnails
+  cancel-in-progress: false
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t junivlab-renderer .
+      - name: Process capture queue inside offline disposable containers
+        env:
+          JL_PROJECT_URL: ${{ vars.JL_PROJECT_URL }}
+          JL_PUBLISHABLE_KEY: ${{ vars.JL_PUBLISHABLE_KEY }}
+          JL_THUMB_WORKER_SECRET: ${{ secrets.JL_THUMB_WORKER_SECRET }}
+        run: python3 worker.py --batch
