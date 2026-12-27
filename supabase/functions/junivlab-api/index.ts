@@ -73,7 +73,7 @@ async function admin(req:Request){
  const t=req.headers.get("authorization")?.replace(/^Bearer\s+/i,"")||"";
  must(t,"GitHub 로그인이 필요합니다.",401);
  const {data,error}=await db.auth.getUser(t);
- must(!error&&data.user?.identities?.some((i:any)=>i.provider==="github"&&String(i.provider_id)===OWNER),"관리자 계정이 아닙니다.",403);
+ must(!error&&data.user?.identities?.some((i:any)=>i.provider==="github"&&String(i.provider_id??i.id)===OWNER),"관리자 계정이 아닙니다.",403);
 }
 async function worker(req:Request){const key=Deno.env.get("JL_THUMB_WORKER_SECRET");must(key&&req.headers.get("x-worker-secret")===key,"워커 인증 실패",403)}
 function page(n:any){const v=Number(n||0);must(Number.isInteger(v)&&v>=0&&v<10000);return v}
