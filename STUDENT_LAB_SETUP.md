@@ -104,6 +104,11 @@ https://juniverth.github.io/JunivLab/student-lab/admin.html
 
 ## 6. 첫 수업 전 실사용 점검
 
+2026-12-27 UI 개선: 신규 제작자별 학급 내 번호(1~99)가 필수입니다. 번호는 기존 JSONB 정보에 저장되므로 SQL 재실행이 필요하지 않습니다. 기존에 번호가 없는 작품은 관리자 편집·승인 및 다운로드를 계속 지원합니다. 번호가 공개 목록·상세 정보 또는 개인정보 축소 내보내기에 포함되지 않도록 합니다.
+
+**Edge Function 코드 재배포 필수:** 최신 main의 `supabase/functions/junivlab-api/index.ts`를 대시보드의 기존 함수 Code에 반영하십시오. 기존 환경 변수·JWT 옵션은 유지합니다. POST `{"action":"health"}` 응답에 `"member_number": true`가 표시되어야 신규 등록/수정이 가능하며, 이전 버전의 서버에 번호가 누락되는 제출을 차단합니다.
+
+
 개인정보가 아닌 테스트용 가명 학년·반·이름으로 다음을 확인하십시오.
 
 - [ ] 본인 GitHub OAuth 로그인 성공, 다른 GitHub 계정 및 일반 방문자 관리자 접근 거부

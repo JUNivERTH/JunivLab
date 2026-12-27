@@ -3,7 +3,7 @@ export const app=document.querySelector("#app");
 export const MODES=["기본모드","게임모드","통합모드"], TOPICS=["힘과 운동","에너지","파동·광학","열역학","전자기","양자역학","상대성이론","기타"];
 export const REACTIONS=[["understand","💡","개념이 잘 이해돼요"],["fun","🎮","재미있어요"],["creative","🎨","아이디어가 창의적이에요"],["physics","🔬","물리적 구현이 훌륭해요"],["support","❤️","응원해요"]];
 export const KINDS=["좋았던 점","개선하면 좋을 점","물리학적 질문","기타 의견"];
-export const fields=[["concept","학습할 수 있는 물리학 개념","이 시뮬레이션을 체험하면 어떤 개념을 이해할 수 있나요?"],["intent","시뮬레이션 기획 의도","이 주제를 선택하고 시뮬레이션으로 구현한 이유는 무엇인가요?"],["description","작품 설명 및 신경 써서 제작한 부분","구현한 기능, 물리적 정확성, 게임화 또는 시각화에서 신경 쓴 점을 작성하세요."],["instructions","시뮬레이션 사용 방법","어떤 조건을 조절하고 무엇을 관찰할 수 있는지 안내하세요."]];
+export const fields=[["concept","학습할 수 있는 물리학 개념","사용자가 이해하게 될 물리학 개념"],["intent","시뮬레이션 기획 의도","주제 선정 이유와 제작 목적"],["description","작품 설명 및 신경 써서 제작한 부분","구현 기능, 물리적 정확성, 게임화 등"],["instructions","시뮬레이션 사용 방법","조작 방법과 관찰할 내용"]];
 export function el(tag,attrs={},...children){const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(v===undefined||v===null||v===false)continue;if(k==="class")n.className=v;else if(k.startsWith("on")&&typeof v==="function")n.addEventListener(k.slice(2),v);else if(k==="text")n.textContent=v;else if(k==="checked"||k==="disabled"||k==="required"||k==="selected"||k==="hidden")n[k]=!!v;else if(k==="value")n.value=v;else n.setAttribute(k,v===true?"":String(v));}for(const c of children.flat(Infinity)){if(c!==null&&c!==undefined&&c!==false)n.append(c instanceof Node?c:document.createTextNode(String(c)))}return n}
 export const fmtDate=(v)=>v?new Intl.DateTimeFormat("ko-KR",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Seoul"}).format(new Date(v)):"—";
 export const formatSize=(n)=>n>=1048576?(n/1048576).toFixed(1)+" MB":(n/1024).toFixed(1)+" KB";
@@ -12,6 +12,14 @@ export const button=(s,fn,cls="")=>el("button",{type:"button",class:cls,onclick:
 export const link=(s,url,cls="btn")=>el("a",{class:cls,href:url},s);
 export const field=(label,control,help="")=>el("div",{class:"field"},el("label",{for:control.id|| (control.id="f"+crypto.randomUUID())},label),control,help?el("small",{},help):null);
 export const input=(attrs={})=>el("input",attrs);
+export const group=(title,kind,...content)=>el("section",{class:"panel stack group "+kind},el("div",{class:"group-head"},el("h2",{class:"group-title"},title),kind==="required-group"?badge("필수","mode"):null),...content);
+export const memberLabel=m=>m.grade+"학년 "+m.room+"반 "+(m.number!=null?m.number+"번 ":"")+m.name;
+export async function requireNumberSupport(){const h=await api("health");if(h.member_number!==true)throw new Error("학생 번호 저장 기능을 준비 중입니다. 교사에게 알려 주세요.");}
+let refreshHandler=()=>location.reload();
+export function setRefresh(handler){refreshHandler=handler}
+const nav=document.querySelector(".topbar .nav");
+if(nav){const reload=button("↻ 새로고침",async()=>{reload.disabled=true;try{await refreshHandler()}finally{reload.disabled=false}},"nav-refresh");nav.append(reload)}
+
 export function select(list,value,attrs={}){const n=el("select",attrs,...list.map(x=>Array.isArray(x)?el("option",{value:x[0]},x[1]):el("option",{value:x},x)));if(value!==undefined)n.value=String(value);return n}
 export function hero(title,desc="",label="STUDENT LAB"){return el("section",{class:"hero"},el("p",{class:"eyebrow"},label),el("h1",{},title),desc?el("p",{},desc):null)}
 export function status(){return el("div",{class:"status",role:"status","aria-live":"polite"})}
@@ -29,7 +37,7 @@ export function visitor(){let id;try{id=localStorage.getItem("jl-visitor");if(!i
 export function getId(){return new URLSearchParams(location.search).get("id")||""}
 export function mask(n){const c=Array.from(n.replace(/\s/g,""));return c.length<=1?"0":c.length===2?c[0]+"0":c[0]+"0".repeat(c.length-2)+c.at(-1)}
 export function metrics(c={}){return el("div",{class:"stats"},el("span",{},"▶ "+(c.views||0)),el("span",{},"💬 "+(c.comments||0)),el("span",{},"♥ "+Object.values(c.reactions||{}).reduce((a,b)=>a+Number(b),0)))}
-export function formInfo(initial={}){
+export function formInfo(initial={}, {requireNumber=true}={}){
  const defaultYear=Number(new Intl.DateTimeFormat("en",{year:"numeric",timeZone:"Asia/Seoul"}).format(new Date()));
  const year=input({type:"number",min:2000,max:2100,value:initial.school_year??defaultYear,required:true});
  const title=input({maxlength:150,required:true,placeholder:"작품의 제목",value:initial.title||""});
@@ -37,9 +45,9 @@ export function formInfo(initial={}){
  const team=select([["individual","개인 제작"],["team","팀 제작"]],(initial.members||[]).length>1?"team":"individual");
  const members=el("div"),addBtn=button("＋ 팀원 추가",()=>{if(members.children.length<30)addMember({});else alert("최대 30명까지 등록할 수 있습니다.")},"small");
  function addMember(m={}){
-  const grade=select([1,2,3],m.grade||2,{required:true}),room=select(Array.from({length:30},(_,i)=>i+1),m.room||1,{required:true}),name=input({required:true,maxlength:50,placeholder:"이름",value:m.name||""});
-  const row=el("div",{class:"member"},field("학년",grade),field("반",room),el("div",{class:"name"},field("이름",name)));
-  row._values=()=>({grade:Number(grade.value),room:Number(room.value),name:name.value.trim()});
+  const grade=select([1,2,3],m.grade||2,{required:true}),room=select(Array.from({length:30},(_,i)=>i+1),m.room||1,{required:true}),number=input({type:"number",inputmode:"numeric",min:1,max:99,step:1,required:requireNumber,placeholder:"번호",value:m.number??""}),name=input({required:true,maxlength:50,placeholder:"이름",value:m.name||""});
+  const row=el("div",{class:"member"},field("학년",grade),field("반",room),field("번호",number),el("div",{class:"name"},field("이름",name)));
+  row._values=()=>({grade:Number(grade.value),room:Number(room.value),number:number.value===""?null:Number(number.value),name:name.value.trim()});
   const del=button("삭제",()=>{if(members.children.length>1)row.remove()},"small");row.append(del);members.append(row);
  }
  for(const m of initial.members?.length?initial.members:[{}])addMember(m);
@@ -47,10 +55,10 @@ export function formInfo(initial={}){
  team.addEventListener("change",()=>{if(team.value==="individual"&&members.children.length>1&&!confirm("대표 제작자 외 입력한 팀원 정보를 지울까요?")){team.value="team";return}sync()});sync();
  const boxes=TOPICS.map(t=>{const chk=input({type:"checkbox",value:t,checked:(initial.topics||[]).includes(t)});return [chk,el("label",{class:"check"},chk,t)]});
  const values=fields.map(([key,label,placeholder])=>{const a=el("textarea",{rows:3,maxlength:key==="description"?10000:6000,placeholder},initial[key]||"");return [key,a,field(label,a,"선택 입력")]});
- const node=el("div",{class:"stack"},
-  el("section",{class:"panel stack"},el("h2",{},"제작자 정보"),el("div",{class:"grid2"},field("학년도",year),field("제작 형태",team)),members,addBtn,el("small",{},"학년·반·실명은 관리자에게만 제공됩니다. 공개 화면에서는 이름 중간을 0으로 표시합니다.")),
-  el("section",{class:"panel stack"},el("h2",{},"작품 정보"),field("작품 제목",title),field("카테고리 1 · 유형 (1개)",mode),el("fieldset",{},el("legend",{},"카테고리 2 · 물리학 영역 (중복 선택)"),el("div",{class:"grid2"},boxes.map(x=>x[1])))),
-  el("section",{class:"panel stack"},el("h2",{},"시뮬레이션 설명"),el("small",{},"워크북 내용을 활용할 수 있습니다. 모든 항목은 선택이며, 작품 페이지에서 접힌 상태로 제공됩니다."),values.map(x=>x[2])));
+ const node=el("div",{class:"stack form-groups"},
+  group("제작자 정보","required-group",el("div",{class:"grid2"},field("학년도",year),field("제작 형태",team)),members,el("div",{class:"row"},addBtn),el("small",{},"학년·반·번호·실명은 교사에게만 공개됩니다. 전시관에는 이름을 마스킹하여 표시합니다.")),
+  group("작품 정보","required-group",field("작품 제목",title),field("시뮬레이션 유형 (1개)",mode),el("fieldset",{},el("legend",{},"물리학 영역 (복수 선택)"),el("div",{class:"grid2 option-grid"},boxes.map(x=>x[1])))),
+  group("시뮬레이션 설명 (선택)","optional-group",el("small",{},"워크북 내용을 활용하세요. 전시관에서는 접힌 상태로 표시됩니다."),values.map(x=>x[2])));
  function get(){const topics=boxes.filter(x=>x[0].checked).map(x=>x[0].value);if(!topics.length)throw new Error("물리학 영역을 한 가지 이상 선택하세요.");return{school_year:Number(year.value),title:title.value,mode:mode.value,topics,members:[...members.children].map(n=>n._values()),...Object.fromEntries(values.map(x=>[x[0],x[1].value]))}}
  return {node,get};
 }
@@ -69,7 +77,7 @@ export function player(getUrl,{label="시뮬레이션",onStart=()=>{},autoplay=f
   if(iframe)iframe.remove();iframe=el("iframe",{sandbox:"allow-scripts",referrerpolicy:"no-referrer",title:label,allow:"camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'"});iframe.srcdoc=isolatedHTML(content);area.replaceChildren(iframe,exit);tell(message);Promise.resolve(onStart()).catch(()=>{});
  }catch(e){tell(message,e.message,"error")}finally{busy=false;reload.disabled=false}}
  area.append(el("div",{class:"start"},el("div",{},el("h2",{},"시뮬레이션 체험"),el("p",{class:"muted"},"버튼을 누르면 작품을 시작합니다.")),button("▶ 체험 시작",start,"primary")));
- const node=el("section",{class:"frame-shell"},el("div",{class:"frame-toolbar"},el("strong",{},label),el("div",{class:"row"},reload,fullscreen)),message,area);
+ const node=el("section",{class:"frame-shell"},el("div",{class:"frame-toolbar"},el("strong",{},label),el("div",{class:"action-set"},reload,fullscreen)),message,area);
  if(autoplay)start();return {node,start,stop(){iframe?.remove();iframe=null}};
 }
 export async function directUpload(url,file,onProgress){

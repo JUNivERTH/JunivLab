@@ -27,7 +27,7 @@ function info(v:any){
  must(MODES.includes(mode),"시뮬레이션 유형을 선택해 주세요.");
  must(Array.isArray(v.topics)&&v.topics.length>=1&&v.topics.length<=TOPICS.length&&v.topics.every((t:any)=>TOPICS.includes(t)),"물리학 분야를 선택해 주세요.");
  must(Array.isArray(v.members)&&v.members.length>=1&&v.members.length<=30,"제작자 정보를 확인해 주세요.");
- const members=v.members.map((m:any)=>{must(m&&typeof m==="object");const grade=Number(m.grade),room=Number(m.room);must(Number.isInteger(grade)&&grade>=1&&grade<=3&&Number.isInteger(room)&&room>=1&&room<=30,"학년·반을 확인해 주세요.");return{grade,room,name:str(m.name,50,true)}});
+ const members=v.members.map((m:any)=>{must(m&&typeof m==="object");const grade=Number(m.grade),room=Number(m.room);must(Number.isInteger(grade)&&grade>=1&&grade<=3&&Number.isInteger(room)&&room>=1&&room<=30,"학년·반을 확인해 주세요.");const number=m.number==null||m.number===""?null:Number(m.number);must(number===null||((typeof m.number==="number"||typeof m.number==="string"&&/^\d{1,2}$/.test(m.number))&&Number.isInteger(number)&&number>=1&&number<=99),"번호를 1~99 사이로 입력하세요.");return{grade,room,number,name:str(m.name,50,true)}});
  return {school_year:year, members, mode, topics:[...new Set(v.topics)], title:str(v.title,150,true), concept:str(v.concept,6000),intent:str(v.intent,6000),description:str(v.description,10000),instructions:str(v.instructions,6000)};
 }
 function mask(name:string){const c=Array.from(name.replace(/\s/g,""));return c.length<=1?"0":c.length===2?c[0]+"0":c[0]+"0".repeat(c.length-2)+c.at(-1)}
@@ -80,7 +80,7 @@ function page(n:any){const v=Number(n||0);must(Number.isInteger(v)&&v>=0&&v<1000
 
 async function dispatch(req:Request,a:any){
  const action=str(a.action,40,true);
- if(action==="health")return {configured:true,upload_enabled:(await settings()).upload_enabled};
+ if(action==="health")return {configured:true,member_number:true,upload_enabled:(await settings()).upload_enabled};
  if(action==="list"){
   const n=page(a.page), size=48;
   const rows=unwrap(await db.from("jl_projects").select(PCOLS).eq("hidden",false).eq("deleted",false).not("published_version","is",null).order("featured_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}).range(n*size,(n+1)*size-1));
@@ -121,6 +121,7 @@ async function dispatch(req:Request,a:any){
  if(action==="reserve"){
   await limit(req,"reserve",400,300);
   const projectId=a.id?uuid(a.id):null, password=pw(a.password,!projectId),common=projectId?"":pw(a.common_password),data=info(a.info);
+  if(!projectId)must(data.members.every((m:any)=>m.number!==null),"모든 제작자의 번호를 입력하세요.");
   if(projectId){await limit(req,"edit-reserve",10,300,projectId);must(await rpc("jl_rate_check",{p_key:await hmac("edit-project-global:"+projectId),p_limit:35,p_seconds:300}),"잠시 후 다시 시도하세요.",429);await checkEdit(projectId,password)}else await checkCommon(common);
   let old:any=null, filename:string, size:number;
   if(projectId&&!a.file){old=await latest(projectId);must(old,"기존 파일이 없습니다.");filename=old.original_filename;size=old.file_size}
