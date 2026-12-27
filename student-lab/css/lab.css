@@ -107,3 +107,30 @@ input[type=file]{height:auto;max-width:100%}textarea{min-height:90px;line-height
 .thumb.placeholder strong{font-size:14px;letter-spacing:0}.thumb.placeholder small{font-size:11px;letter-spacing:0;margin-top:8px}
 .storage-tools{gap:12px!important}.storage-tools button{align-self:flex-start;margin-top:4px}.storage-tools p{margin:0}
 .footer .admin-link{opacity:.48;padding:8px;text-decoration:none}
+
+/* Student exhibition interaction refinements */
+.gallery-list-title{font-size:21px;margin:22px 0 12px;color:#dcecf8}
+.more-works{justify-content:center;margin-top:20px}
+.gallery-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:12px}
+.published-date{font-size:12px;color:#8fa9bf}
+.card .authors{color:#bfd2e3}
+.card h3{overflow-wrap:anywhere}
+.card-actions .edit-link{min-height:44px}
+.view-links{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px}
+.view-links .btn{min-height:44px}
+#simulation,#description,#feedback{scroll-margin-top:18px}
+.description-panel{margin-top:18px}
+.react-btn[aria-pressed="true"]{background:#193e44;color:#b5f4ec;border-color:#60b9b5;opacity:1}
+.local-preview{border:1px solid #36546a;background:#101e2d;padding:12px;border-radius:12px}
+.local-preview summary{cursor:pointer;color:#a8e5ed;font-weight:700;line-height:1.6}
+.local-preview .frame-shell{margin-top:12px}
+.local-preview .framearea iframe{height:clamp(360px,64vh,620px)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #a9e7f9;outline-offset:3px}
+@media(max-width:650px){
+ .view-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .view-links .btn{padding-inline:6px;font-size:12px}
+ .frame-toolbar .action-set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .frame-toolbar .action-set button{font-size:12px;padding-inline:5px}
+ .gallery-list-title{font-size:19px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}

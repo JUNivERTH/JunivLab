@@ -35,7 +35,8 @@ function mask(name:string){const c=Array.from(name.replace(/\s/g,""));return c.l
 function safeInfo(v:any){
  const names=v.members.map((m:any)=>m.name).filter(Boolean).sort((a:string,b:string)=>b.length-a.length);
  const clean=(s:any)=>{let t=String(s??"");for(const n of names)if(n.length>1)t=t.split(n).join(mask(n));return t};
- return {title:clean(v.title),mode:v.mode,topics:normalizeTopics(v.topics),names:v.members.map((m:any)=>mask(m.name)),concept:clean(v.concept),intent:clean(v.intent),description:clean(v.description),instructions:clean(v.instructions)}
+ // Titles are not names: preserve the approved title verbatim. Private member fields never enter this response.
+ return {title:String(v.title??""),mode:v.mode,topics:normalizeTopics(v.topics),names:v.members.map((m:any)=>mask(m.name)),concept:clean(v.concept),intent:clean(v.intent),description:clean(v.description),instructions:clean(v.instructions)}
 }
 function unwrap(r:any){if(r.error)throw new Error(r.error.message||"database error");return r.data}
 async function rpc(name:string,args:any={}){return unwrap(await db.rpc(name,args))}
@@ -77,28 +78,45 @@ async function admin(req:Request){
  must(!error&&data.user?.identities?.some((i:any)=>i.provider==="github"&&String(i.provider_id??i.id)===OWNER),"관리자 계정이 아닙니다.",403);
 }
 async function worker(req:Request){const key=Deno.env.get("JL_THUMB_WORKER_SECRET");must(key&&req.headers.get("x-worker-secret")===key,"워커 인증 실패",403)}
+// These helpers are called only after checking the project is publicly visible.
+async function commentPage(id:string,n=0){
+ const size=50;
+ const rows=unwrap(await db.from("jl_comments").select("id,nickname,kind,body,created_at").eq("project_id",id).order("created_at",{ascending:false}).order("id").range(n*size,(n+1)*size-1));
+ return {items:rows,more:rows.length===size};
+}
+async function visitorReactions(id:string,visitor:string){
+ return unwrap(await db.from("jl_reactions").select("kind").eq("project_id",id).eq("visitor_hash",await hmac("visitor:"+visitor))).map((r:any)=>r.kind);
+}
+async function publicFeedback(id:string,visitor:string){
+ const [comments,reactions]=await Promise.all([commentPage(id),visitorReactions(id,visitor)]);
+ return {comments,my_reactions:reactions};
+}
 function page(n:any){const v=Number(n||0);must(Number.isInteger(v)&&v>=0&&v<10000);return v}
 
 async function dispatch(req:Request,a:any){
  const action=str(a.action,40,true);
- if(action==="health")return {configured:true,member_number:true,categories_v2:true,thumbnail_v2:true,upload_enabled:(await settings()).upload_enabled};
+ if(action==="health")return {configured:true,member_number:true,categories_v2:true,thumbnail_v2:true,feedback_snapshot:true,title_verbatim:true,upload_enabled:(await settings()).upload_enabled};
  if(action==="list"){
   const n=page(a.page), size=48;
-  const rows=unwrap(await db.from("jl_projects").select(PCOLS).eq("hidden",false).eq("deleted",false).not("published_version","is",null).order("featured_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}).range(n*size,(n+1)*size-1));
+  const rows=unwrap(await db.from("jl_projects").select(PCOLS).eq("hidden",false).eq("deleted",false).not("published_version","is",null).order("featured_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}).order("id",{ascending:true}).range(n*size,(n+1)*size-1));
   const [vs,c]=await Promise.all([getVersions(rows.map((p:any)=>p.published_version)),counts(rows.map((p:any)=>p.id))]), m=new Map(vs.map((v:any)=>[v.id,v]));
   const imgs=await thumbUrls(vs.map((v:any)=>v.thumbnail_path));
   return {items:rows.filter((p:any)=>m.has(p.published_version)).map((p:any)=>{const v:any=m.get(p.published_version);return{id:p.id,info:safeInfo(v.info),revision:v.revision,published_at:v.approved_at,featured_order:p.featured_order,thumbnail:imgs[v.thumbnail_path]||null,counts:c[p.id]}}),more:rows.length===size};
  }
  if(action==="detail"){
   const p=await project(uuid(a.id),true);
-  const [v,c,s]=await Promise.all([version(p.published_version),counts([p.id]),settings()]);
-  return {id:p.id,info:safeInfo(v.info),revision:v.revision,version_id:v.id,published_at:v.approved_at,featured_order:p.featured_order,counts:c[p.id],feedback_open:s.comments_enabled,...(a.include_file?{file_url:await fileUrl(v.file_path)}:{})};
+  const visitor=a.visitor?uuid(a.visitor):null;
+  const [v,c,s,f]=await Promise.all([version(p.published_version),counts([p.id]),settings(),visitor?publicFeedback(p.id,visitor):Promise.resolve(null)]);
+  return {id:p.id,info:safeInfo(v.info),revision:v.revision,version_id:v.id,published_at:v.approved_at,featured_order:p.featured_order,counts:c[p.id],feedback_open:s.comments_enabled,...(f?{feedback:f}:{}),...(a.include_file?{file_url:await fileUrl(v.file_path)}:{})};
+ }
+ if(action==="feedback_snapshot"){
+  const p=await project(uuid(a.id),true),visitor=uuid(a.visitor);
+  const [c,s,f]=await Promise.all([counts([p.id]),settings(),publicFeedback(p.id,visitor)]);
+  return {version_id:p.published_version,counts:c[p.id],feedback_open:s.comments_enabled,feedback:f};
  }
  if(action==="public_file"){const p=await project(uuid(a.id),true);return{url:await fileUrl((await version(p.published_version)).file_path)}}
  if(action==="comments"){
-  const p=await project(uuid(a.id),true),n=page(a.page),size=50;
-  const rows=unwrap(await db.from("jl_comments").select("id,nickname,kind,body,created_at").eq("project_id",p.id).order("created_at",{ascending:false}).order("id").range(n*size,(n+1)*size-1));
-  return{items:rows,more:rows.length===size};
+  const p=await project(uuid(a.id),true);return commentPage(p.id,page(a.page));
  }
  if(["comment","react","view"].includes(action)){
   const id=uuid(a.id),visitor=uuid(a.visitor),hash=await hmac("visitor:"+visitor);
@@ -112,7 +130,7 @@ async function dispatch(req:Request,a:any){
  }
  if(action==="my_reactions"){
   const p=await project(uuid(a.id),true);
-  return{items:unwrap(await db.from("jl_reactions").select("kind").eq("project_id",p.id).eq("visitor_hash",await hmac("visitor:"+uuid(a.visitor)))).map((r:any)=>r.kind)};
+  return{items:await visitorReactions(p.id,uuid(a.visitor))};
  }
  if(action==="upload_unlock"){await limit(req,"common-pw",400,300);await checkCommon(pw(a.password));return{ok:true}}
  if(action==="edit_unlock"){
@@ -172,7 +190,7 @@ async function dispatch(req:Request,a:any){
    unwrap(await db.from("jl_settings").update(patch).eq("id",1));return{ok:true};
   }
   if(action==="admin_list"){
-   const n=page(a.page),size=48,ps=unwrap(await db.from("jl_projects").select(PCOLS).eq("deleted",false).order("updated_at",{ascending:false}).range(n*size,(n+1)*size-1));
+   const n=page(a.page),size=48,ps=unwrap(await db.from("jl_projects").select(PCOLS).eq("deleted",false).order("updated_at",{ascending:false}).order("id",{ascending:true}).range(n*size,(n+1)*size-1));
    const ids=ps.map((p:any)=>p.id);let vs:any[]=[];
    if(ids.length)for(let i=0;;i++){const chunk=unwrap(await db.from("jl_versions").select(VCOLS).in("project_id",ids).not("submitted_at","is",null).order("revision",{ascending:false}).order("id").range(i*500,(i+1)*500-1));vs.push(...chunk);if(chunk.length<500)break}
    const c=await counts(ids);

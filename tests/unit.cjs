@@ -18,7 +18,7 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
  await import("data:text/javascript;base64,"+Buffer.from(transformed).toString("base64"));
  async function req(action,data={},token,origin="https://juniverth.github.io"){const r=await fn(new Request("http://local",{method:"POST",headers:{"Content-Type":"application/json",origin,...(token?{authorization:"Bearer "+token}:{})},body:JSON.stringify({action,...data})}));return{status:r.status,body:await r.json()}}
  assert.equal((await req("admin_me")).status,401);
- assert.equal((await req("health")).body.member_number,true);
+ assert.equal((await req("health")).body.member_number,true);assert.equal((await req("health")).body.title_verbatim,true);assert.equal((await req("health")).body.feedback_snapshot,true);
  const bad=structuredClone(v.info);bad.members[0].number=0;
  assert.equal((await req("admin_update",{version_id:version,info:bad},"owner")).status,400);
  const missing=structuredClone(v.info);delete missing.members[0].number;
@@ -33,7 +33,13 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
  let r=await req("admin_me",{},"owner");assert.equal(r.status,200);assert(!JSON.stringify(r.body).includes("privateHash"));
  r=await req("list");assert.equal(r.status,200);assert.deepEqual(r.body.items[0].info.names,["김0수","박0현"]);assert(!JSON.stringify(r.body).includes("김테수"));assert.equal(r.body.items[0].info.concept,"김0수 제작");assert.deepEqual(r.body.items[0].info.topics,["일과 에너지"]);assert(!JSON.stringify(r.body).includes("school_year"));assert(!JSON.stringify(r.body).includes("\"number\""));assert(!JSON.stringify(r.body).includes("file_path"));
  r=await req("detail",{id:project,include_file:true});assert.equal(r.status,200);assert.equal(r.body.version_id,version);assert.equal(r.body.file_url,"https://example.invalid/private");assert(!JSON.stringify(r.body).includes("original_filename"));
- hidden=true;r=await req("public_file",{id:project});assert.equal(r.status,404);hidden=false;
+ // A title may contain the same literal string as an author: title stays verbatim, author stays masked.
+ v.info.title="김테수 현상을 탐구하는 시뮬레이션";
+ r=await req("list");assert.equal(r.body.items[0].info.title,v.info.title);assert.deepEqual(r.body.items[0].info.names,["김0수","박0현"]);
+ r=await req("detail",{id:project,visitor:version,include_file:true});assert.equal(r.body.info.title,v.info.title);assert.equal(r.body.info.concept,"김0수 제작");assert.deepEqual(r.body.feedback,{comments:{items:[],more:false},my_reactions:[]});assert(!("members" in r.body.info));assert(!("school_year" in r.body.info));
+ r=await req("feedback_snapshot",{id:project,visitor:version});assert.equal(r.status,200);assert.equal(r.body.version_id,version);assert.deepEqual(r.body.feedback.comments.items,[]);assert(!("info" in r.body));assert(!("file_url" in r.body));
+ assert.equal((await req("feedback_snapshot",{id:project,visitor:"invalid"})).status,400);
+ hidden=true;r=await req("public_file",{id:project});assert.equal(r.status,404);assert.equal((await req("feedback_snapshot",{id:project,visitor:version})).status,404);hidden=false;
  r=await req("comment",{id:project,visitor:version,kind:"잘못된 유형",body:"bad"});assert.equal(r.status,400);
  r=await req("comment",{id:project,visitor:version,kind:"좋았던 점",body:"test"});assert.equal(r.status,200);assert.equal(engage.p_nickname,"방문자");assert(engage.p_visitor!==version);
  r=await req("detail",{id:project},undefined,"https://evil.invalid");assert.equal(r.status,403);
