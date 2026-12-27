@@ -8,7 +8,8 @@ const SITE = Deno.env.get("JL_SITE_ORIGIN") || "https://juniverth.github.io";
 const OWNER = Deno.env.get("JL_GITHUB_OWNER_ID") || "222746730";
 const db = createClient(URL, SECRET, { auth: { persistSession:false, autoRefreshToken:false } });
 const source = db.storage.from("jl-source"), thumbs = db.storage.from("jl-thumbs");
-const TOPICS = ["힘과 운동","에너지","파동·광학","열역학","전자기","양자역학","상대성이론","기타"];
+const TOPICS = ["힘과 운동","일과 에너지","파동·광학","빛과 방사선","열역학","전자기","양자역학","상대성이론","수학","기타"];
+const normalizeTopics = (t:any[]) => [...new Set(t.map(x=>x==="에너지"?"일과 에너지":x))];
 const MODES = ["기본모드","게임모드","통합모드"];
 const KINDS = ["좋았던 점","개선하면 좋을 점","물리학적 질문","기타 의견"];
 const REACTIONS = ["understand","fun","creative","physics","support"];
@@ -25,16 +26,16 @@ function info(v:any){
  const year=Number(v.school_year), mode=str(v.mode,20,true);
  must(Number.isInteger(year)&&year>=2000&&year<=2100,"학년도를 확인해 주세요.");
  must(MODES.includes(mode),"시뮬레이션 유형을 선택해 주세요.");
- must(Array.isArray(v.topics)&&v.topics.length>=1&&v.topics.length<=TOPICS.length&&v.topics.every((t:any)=>TOPICS.includes(t)),"물리학 분야를 선택해 주세요.");
+ must(Array.isArray(v.topics)&&v.topics.length>=1&&v.topics.length<=TOPICS.length&&normalizeTopics(v.topics).every((t:any)=>TOPICS.includes(t)),"물리학 분야를 선택해 주세요.");
  must(Array.isArray(v.members)&&v.members.length>=1&&v.members.length<=30,"제작자 정보를 확인해 주세요.");
  const members=v.members.map((m:any)=>{must(m&&typeof m==="object");const grade=Number(m.grade),room=Number(m.room);must(Number.isInteger(grade)&&grade>=1&&grade<=3&&Number.isInteger(room)&&room>=1&&room<=30,"학년·반을 확인해 주세요.");const number=m.number==null||m.number===""?null:Number(m.number);must(number===null||((typeof m.number==="number"||typeof m.number==="string"&&/^\d{1,2}$/.test(m.number))&&Number.isInteger(number)&&number>=1&&number<=99),"번호를 1~99 사이로 입력하세요.");return{grade,room,number,name:str(m.name,50,true)}});
- return {school_year:year, members, mode, topics:[...new Set(v.topics)], title:str(v.title,150,true), concept:str(v.concept,6000),intent:str(v.intent,6000),description:str(v.description,10000),instructions:str(v.instructions,6000)};
+ return {school_year:year, members, mode, topics:normalizeTopics(v.topics), title:str(v.title,150,true), concept:str(v.concept,6000),intent:str(v.intent,6000),description:str(v.description,10000),instructions:str(v.instructions,6000)};
 }
 function mask(name:string){const c=Array.from(name.replace(/\s/g,""));return c.length<=1?"0":c.length===2?c[0]+"0":c[0]+"0".repeat(c.length-2)+c.at(-1)}
 function safeInfo(v:any){
  const names=v.members.map((m:any)=>m.name).filter(Boolean).sort((a:string,b:string)=>b.length-a.length);
  const clean=(s:any)=>{let t=String(s??"");for(const n of names)if(n.length>1)t=t.split(n).join(mask(n));return t};
- return {title:clean(v.title),mode:v.mode,topics:v.topics,names:v.members.map((m:any)=>mask(m.name)),concept:clean(v.concept),intent:clean(v.intent),description:clean(v.description),instructions:clean(v.instructions)}
+ return {title:clean(v.title),mode:v.mode,topics:normalizeTopics(v.topics),names:v.members.map((m:any)=>mask(m.name)),concept:clean(v.concept),intent:clean(v.intent),description:clean(v.description),instructions:clean(v.instructions)}
 }
 function unwrap(r:any){if(r.error)throw new Error(r.error.message||"database error");return r.data}
 async function rpc(name:string,args:any={}){return unwrap(await db.rpc(name,args))}
@@ -80,17 +81,18 @@ function page(n:any){const v=Number(n||0);must(Number.isInteger(v)&&v>=0&&v<1000
 
 async function dispatch(req:Request,a:any){
  const action=str(a.action,40,true);
- if(action==="health")return {configured:true,member_number:true,upload_enabled:(await settings()).upload_enabled};
+ if(action==="health")return {configured:true,member_number:true,categories_v2:true,thumbnail_v2:true,upload_enabled:(await settings()).upload_enabled};
  if(action==="list"){
   const n=page(a.page), size=48;
   const rows=unwrap(await db.from("jl_projects").select(PCOLS).eq("hidden",false).eq("deleted",false).not("published_version","is",null).order("featured_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}).range(n*size,(n+1)*size-1));
-  const vs=await getVersions(rows.map((p:any)=>p.published_version)), m=new Map(vs.map((v:any)=>[v.id,v]));
-  const imgs=await thumbUrls(vs.map((v:any)=>v.thumbnail_path)), c=await counts(rows.map((p:any)=>p.id));
+  const [vs,c]=await Promise.all([getVersions(rows.map((p:any)=>p.published_version)),counts(rows.map((p:any)=>p.id))]), m=new Map(vs.map((v:any)=>[v.id,v]));
+  const imgs=await thumbUrls(vs.map((v:any)=>v.thumbnail_path));
   return {items:rows.filter((p:any)=>m.has(p.published_version)).map((p:any)=>{const v:any=m.get(p.published_version);return{id:p.id,info:safeInfo(v.info),revision:v.revision,published_at:v.approved_at,featured_order:p.featured_order,thumbnail:imgs[v.thumbnail_path]||null,counts:c[p.id]}}),more:rows.length===size};
  }
  if(action==="detail"){
-  const p=await project(uuid(a.id),true),v=await version(p.published_version),c=(await counts([p.id]))[p.id];
-  return {id:p.id,info:safeInfo(v.info),revision:v.revision,published_at:v.approved_at,featured_order:p.featured_order,counts:c,feedback_open:(await settings()).comments_enabled};
+  const p=await project(uuid(a.id),true);
+  const [v,c,s]=await Promise.all([version(p.published_version),counts([p.id]),settings()]);
+  return {id:p.id,info:safeInfo(v.info),revision:v.revision,version_id:v.id,published_at:v.approved_at,featured_order:p.featured_order,counts:c[p.id],feedback_open:s.comments_enabled,...(a.include_file?{file_url:await fileUrl(v.file_path)}:{})};
  }
  if(action==="public_file"){const p=await project(uuid(a.id),true);return{url:await fileUrl((await version(p.published_version)).file_path)}}
  if(action==="comments"){
@@ -115,7 +117,7 @@ async function dispatch(req:Request,a:any){
  if(action==="upload_unlock"){await limit(req,"common-pw",400,300);await checkCommon(pw(a.password));return{ok:true}}
  if(action==="edit_unlock"){
   const id=uuid(a.id);await limit(req,"edit-ip",45,300);await limit(req,"edit-project",12,300,id);must(await rpc("jl_rate_check",{p_key:await hmac("edit-project-global:"+id),p_limit:35,p_seconds:300}),"잠시 후 다시 시도하세요.",429);
-  await checkEdit(id,pw(a.password));const p=await project(id),v=await latest(id);must(v,"제출된 버전이 없습니다.",404);
+  await checkEdit(id,pw(a.password));const [p,v]=await Promise.all([project(id),latest(id)]);must(v,"제출된 버전이 없습니다.",404);
   return{project_id:p.id,info:v.info,revision:v.revision,state:v.state,review_note:v.review_note,filename:v.original_filename,published:!!p.published_version};
  }
  if(action==="reserve"){
@@ -194,6 +196,12 @@ async function dispatch(req:Request,a:any){
   }
   if(action==="admin_hide"){const id=uuid(a.id);await project(id);must(typeof a.hidden==="boolean");unwrap(await db.from("jl_projects").update({hidden:a.hidden}).eq("id",id));return{ok:true}}
   if(action==="admin_reset_password"){const id=uuid(a.id);await project(id);unwrap(await db.from("jl_projects").update({edit_hash:await rpc("jl_password_hash",{p_password:pw(a.password,true)})}).eq("id",id));return{ok:true}}
+  if(action==="admin_thumbnail"){
+   const v=await version(uuid(a.version_id));await project(v.project_id);must(v.submitted_at,"제출되지 않은 버전입니다.");must(!v.thumbnail_path,"대표 이미지가 이미 있습니다.",409);
+   const path=await imageUpload(a.thumbnail,v.id);must(path,"대표 이미지가 필요합니다.");
+   const r=await db.from("jl_versions").update({thumbnail_path:path,thumb_state:"ready",thumb_claim:null}).eq("id",v.id).is("thumbnail_path",null).select("id");
+   if(r.error||!r.data?.length){await thumbs.remove([path]);throw new Fail("대표 이미지가 이미 변경되었습니다.",409)}return{ok:true};
+  }
   if(action==="admin_retry_thumbnail"){const v=await version(uuid(a.version_id));await project(v.project_id);must(v.submitted_at&&!v.thumbnail_path,"대표 이미지가 이미 있습니다.");unwrap(await db.from("jl_versions").update({thumb_state:"waiting",thumb_attempts:0,thumb_claim:null}).eq("id",v.id));return{ok:true}}
   if(action==="admin_remove_comment"){unwrap(await db.from("jl_comments").delete().eq("id",uuid(a.comment_id)));return{ok:true}}
   if(action==="admin_remove_reaction"){unwrap(await db.from("jl_reactions").delete().eq("id",uuid(a.reaction_id)));return{ok:true}}
@@ -222,10 +230,8 @@ async function dispatch(req:Request,a:any){
   if(action==="admin_export"){
    const p=await project(uuid(a.id)),vs=unwrap(await db.from("jl_versions").select(VCOLS).eq("project_id",p.id).not("submitted_at","is",null).order("revision",{ascending:false}));
    const all=async(table:string,cols:string)=>{let out:any[]=[];for(let i=0;;i++){const rows=unwrap(await db.from(table).select(cols).eq("project_id",p.id).order("created_at",{ascending:true}).order("id").range(i*500,(i+1)*500-1));out.push(...rows);if(rows.length<500)break;}return out};
-   const comments=await all("jl_comments","id,version_id,nickname,kind,body,created_at");
-   const reactions=await all("jl_reactions","id,version_id,kind,created_at");
-   const urls=await thumbUrls(vs.map((v:any)=>v.thumbnail_path));
-   return{project:p,versions:vs.map((v:any)=>({...v,thumbnail:urls[v.thumbnail_path]||null})),comments,reactions,counts:(await counts([p.id]))[p.id]};
+   const [comments,reactions,urls,c]=await Promise.all([all("jl_comments","id,version_id,nickname,kind,body,created_at"),all("jl_reactions","id,version_id,kind,created_at"),thumbUrls(vs.map((v:any)=>v.thumbnail_path)),counts([p.id])]);
+   return{project:p,versions:vs.map((v:any)=>({...v,thumbnail:urls[v.thumbnail_path]||null})),comments,reactions,counts:c[p.id]};
   }
   throw new Fail("잘못된 관리자 요청입니다.",404);
  }
@@ -234,7 +240,7 @@ async function dispatch(req:Request,a:any){
 
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get("origin")||"";
- const cors={"Access-Control-Allow-Origin":SITE,"Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info,x-worker-secret","Access-Control-Allow-Methods":"POST,OPTIONS","Vary":"Origin","Cache-Control":"no-store"};
+ const cors={"Access-Control-Allow-Origin":SITE,"Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info,x-worker-secret","Access-Control-Allow-Methods":"POST,OPTIONS","Access-Control-Max-Age":"600","Vary":"Origin","Cache-Control":"no-store"};
  const respond=(obj:any,status=200)=>new Response(JSON.stringify(obj),{status,headers:{...cors,"Content-Type":"application/json; charset=utf-8","X-Content-Type-Options":"nosniff"}});
  if(origin&&origin!==SITE)return respond({error:"허용되지 않은 출처입니다."},403);
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});

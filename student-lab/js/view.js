@@ -1,13 +1,15 @@
-import {app,api,hero,el,tell,status,badge,link,button,input,field,select,fmtDate,getId,visitor,REACTIONS,KINDS,fields,player,metrics,setRefresh} from "./common.js?v=20261227b";
+import {app,api,hero,el,tell,status,badge,link,button,input,field,select,fmtDate,getId,visitor,REACTIONS,KINDS,fields,player,metrics,setRefresh,publicSource,publicCached,publicCache,clearPublicCache} from "./common.js?v=20261227d";
 const id=getId(),vid=visitor(),msg=status();
 app.replaceChildren(hero("시뮬레이션 체험"),msg);tell(msg,"작품 정보를 불러오는 중…");
-(async()=>{try{const p=await api("detail",{id});render(p)}catch(e){tell(msg,e.message,"error")}})();
+const cached=publicCached("detail:"+id);if(cached)app.replaceChildren(hero(cached.title,"최신 공개 버전을 확인 중입니다."),msg);
+(async()=>{try{const p=await api("detail",{id,include_file:true});publicCache("detail:"+id,{title:p.info.title});render(p)}catch(e){clearPublicCache();tell(msg,e.message,"error")}})();
 function render(p){
  let counts=p.counts||{},selected=new Set(),page=0,loaded=[],moreAvailable=false,busy=false,feedbackOpen=p.feedback_open;
- const head=el("section",{class:"detail-top stack"},el("div",{class:"badges"},p.featured_order!=null?badge("교사 추천","featured"):null,badge(p.info.mode,"mode"),p.info.topics.map(t=>badge(t))),el("h1",{},p.info.title),el("div",{class:"row between"},el("p",{class:"muted"},"제작자: "+p.info.names.join(", ")+" · v"+p.revision),el("div",{class:"action-set"},button("공유 링크",async()=>{try{await navigator.clipboard.writeText(location.href);tell(msg,"공유 링크를 복사했습니다.","success")}catch{tell(msg,"주소창의 링크를 복사하세요.")}},"small"),link("작품 수정","edit.html?id="+encodeURIComponent(id),"btn small"))));
+ const head=el("section",{class:"detail-top stack"},el("div",{class:"badges"},p.featured_order!=null?badge("교사 추천","featured"):null,badge(p.info.mode,"mode"),p.info.topics.map(t=>badge(t))),el("h1",{},p.info.title),el("div",{class:"row between"},el("p",{class:"muted"},"제작자: "+p.info.names.join(", ")+" · v"+p.revision),el("div",{class:"action-set"},button("공유 링크",async()=>{try{await navigator.clipboard.writeText(location.href);tell(msg,"공유 링크를 복사했습니다.","success")}catch{tell(msg,"주소창의 링크를 복사하세요.")}},"small"),link("내 작품 수정","edit.html?id="+encodeURIComponent(id),"btn small primary"))));
  const stat=el("div",{class:"row"}),rmsg=status(),rbox=el("div",{class:"reaction-grid"}),commentBox=el("div"),cm=status(),more=button("이전 피드백 더 보기",()=>loadComments(true),"small");
  function update(){stat.replaceChildren(metrics(counts));rbox.replaceChildren(...REACTIONS.map(([k,emoji,label])=>{const b=button(emoji+" "+label+" "+(counts.reactions?.[k]||0),async()=>{b.disabled=true;try{const r=await api("react",{id,visitor:vid,kind:k});selected.add(k);counts=r.counts;update();tell(rmsg,"반응이 등록되었습니다.","success")}catch(e){tell(rmsg,e.message,"error");b.disabled=false}},"small react-btn");b.setAttribute("aria-pressed",String(selected.has(k)));b.disabled=selected.has(k)||!feedbackOpen;return b}))}
- const play=player(async()=>(await api("public_file",{id})).url,{label:p.info.title,onStart:async()=>{const r=await api("view",{id,visitor:vid});counts=r.counts;update()}});
+ let verifiedAt=Date.now();
+ const play=player(null,{label:p.info.title,getSource:async()=>{if(Date.now()-verifiedAt>45000){const d=await api("detail",{id,include_file:true});if(d.revision!==p.revision){location.reload();throw new Error("새 버전을 불러오는 중입니다.")}p=d;verifiedAt=Date.now()}return publicSource(p)},onStart:async()=>{const r=await api("view",{id,visitor:vid});counts=r.counts;update()}});
  const descriptions=fields.filter(([k])=>p.info[k]?.trim()).map(([k,label])=>el("details",{},el("summary",{},label),el("p",{},p.info[k])));
  const name=input({maxlength:30,placeholder:"닉네임 (선택)"}),kind=select(KINDS),body=el("textarea",{maxlength:2000,required:true,rows:3,placeholder:"체험 소감 또는 물리학적 질문"}),send=el("button",{type:"submit",class:"primary"},"댓글 등록");
  const form=el("form",{class:"stack"},el("div",{class:"grid2"},field("닉네임",name),field("피드백 유형",kind)),field("피드백",body),el("small",{},"개인정보·비방 표현은 작성하지 마세요. 댓글은 교사만 삭제할 수 있습니다."),send,cm);form.hidden=!feedbackOpen;
@@ -20,7 +22,7 @@ function render(p){
   el("section",{class:"panel stack group feedback-group"},el("h2",{class:"group-title"},"피드백 댓글"),el("div",{class:"feedback-form"},form),commentBox,more));tell(msg);update();
  api("my_reactions",{id,visitor:vid}).then(r=>{selected=new Set(r.items);update()}).catch(()=>{});
  loadComments();
- async function refreshFeedback(){try{const d=await api("detail",{id});counts=d.counts;feedbackOpen=d.feedback_open;form.hidden=!feedbackOpen;update();await loadComments();tell(msg)}catch(e){tell(msg,e.message,"error")}}
+ async function refreshFeedback(){try{const d=await api("detail",{id});if(d.revision!==p.revision){tell(msg,"새 버전이 공개되었습니다. 새로고침해 주세요.","success");return}counts=d.counts;feedbackOpen=d.feedback_open;form.hidden=!feedbackOpen;update();await loadComments();tell(msg)}catch(e){if(e.status===404){play.stop();clearPublicCache();app.replaceChildren(hero("공개가 중단된 작품"),link("전시관으로","index.html"));return}tell(msg,e.message,"error")}}
  setRefresh(refreshFeedback);
- setInterval(()=>{if(!document.hidden&&page===0)refreshFeedback()},20000);
+ let timer=setInterval(()=>{if(!document.hidden&&page===0)refreshFeedback()},45000);window.addEventListener("pageshow",e=>{if(e.persisted){verifiedAt=0;refreshFeedback()}});
 }

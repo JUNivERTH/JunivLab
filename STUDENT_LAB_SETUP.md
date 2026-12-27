@@ -170,3 +170,10 @@ node tests/smoke.cjs
 - Supabase Storage signed upload: https://supabase.com/docs/guides/storage/uploads/standard-uploads
 - Supabase TUS uploads: https://supabase.com/docs/guides/storage/uploads/resumable-uploads
 - Playwright browser isolation: https://playwright.dev/docs/docker
+
+
+### 2026-12-27 전시관 개선
+- 공개 목록은 탭 세션에 60초, 최근 공개 HTML은 90초 동안 750KB 이하인 경우 1개만 임시 캐시합니다. 새로 진입할 때 공개 버전을 서버에서 확인합니다. 관리자 응답과 비밀번호는 캐시하지 않습니다.
+- 수정은 기존 작품 ID와 비밀번호로 새 버전을 제출하며 기존 공개 버전/피드백은 재승인까지 유지됩니다.
+- 승인 시 관리자 브라우저의 격리된 미리보기에서 canvas/SVG를 PNG로 캡처합니다. 캡처 불가능한 DOM 작품은 분야·모드 기반 표지를 생성합니다. 완전한 화면 스크린샷은 별도 격리 워커가 필요합니다. 기존 수동 이미지가 우선합니다.
+- 기존 에너지 데이터는 읽기/저장 시 일과 에너지로 변환합니다. 빛과 방사선, 수학을 추가했습니다.

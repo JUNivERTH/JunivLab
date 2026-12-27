@@ -98,3 +98,12 @@ input[type=file]{height:auto;max-width:100%}textarea{min-height:90px;line-height
 @media(max-width:650px){.nav a,button.nav-refresh{min-height:44px}.review-thumbnail{max-width:100%}}
 /* Keep the two row actions aligned side by side; both controls retain a 44px touch target. */
 .action-set.equal-actions.admin-row-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+/* Public navigation, per-work edit, and storage action spacing. */
+.nav-back{color:#a5c5d8!important;white-space:nowrap}
+.card-actions{display:grid;gap:6px;margin-top:8px}
+.card-actions .edit-link{background:transparent;color:#a9c0d1;border-color:transparent;font-size:12px;min-height:40px}
+.thumb.placeholder strong,.thumb.placeholder small{display:block;word-break:keep-all;text-align:center;padding:0 8px}
+.thumb.placeholder strong{font-size:14px;letter-spacing:0}.thumb.placeholder small{font-size:11px;letter-spacing:0;margin-top:8px}
+.storage-tools{gap:12px!important}.storage-tools button{align-self:flex-start;margin-top:4px}.storage-tools p{margin:0}
+.footer .admin-link{opacity:.48;padding:8px;text-decoration:none}

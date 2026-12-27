@@ -24,15 +24,15 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
  const missing=structuredClone(v.info);delete missing.members[0].number;
  assert.equal((await req("reserve",{password:"abcdef",common_password:"abcdef",info:missing,file:{name:"a.html",size:1}})).status,400);
  assert.equal((await req("admin_update",{version_id:version,info:v.info},"owner")).status,200);
- assert.equal(updated.info.members[0].number,18);
+ assert.equal(updated.info.members[0].number,18);assert.deepEqual(updated.info.topics,["일과 에너지"]);const newTopics={...v.info,topics:["빛과 방사선","수학","일과 에너지"]};assert.equal((await req("admin_update",{version_id:version,info:newTopics},"owner")).status,200);assert.deepEqual(updated.info.topics,newTopics.topics);assert.equal((await req("admin_thumbnail",{version_id:version},"other")).status,403);
  assert.equal((await req("admin_update",{version_id:version,info:missing},"owner")).status,200);
  assert.equal(updated.info.members[0].number,null);
  assert.equal((await req("admin_me",{},"other")).status,403);
  assert.equal((await req("admin_me",{},"legacy-owner")).status,200);
  for(const token of ["legacy-other","wrong-provider","conflict","invalid"])assert.equal((await req("admin_me",{},token)).status,403);
  let r=await req("admin_me",{},"owner");assert.equal(r.status,200);assert(!JSON.stringify(r.body).includes("privateHash"));
- r=await req("list");assert.equal(r.status,200);assert.deepEqual(r.body.items[0].info.names,["김0수","박0현"]);assert(!JSON.stringify(r.body).includes("김테수"));assert.equal(r.body.items[0].info.concept,"김0수 제작");assert(!JSON.stringify(r.body).includes("school_year"));assert(!JSON.stringify(r.body).includes("\"number\""));assert(!JSON.stringify(r.body).includes("file_path"));
- r=await req("detail",{id:project});assert.equal(r.status,200);assert(!JSON.stringify(r.body).includes("original_filename"));
+ r=await req("list");assert.equal(r.status,200);assert.deepEqual(r.body.items[0].info.names,["김0수","박0현"]);assert(!JSON.stringify(r.body).includes("김테수"));assert.equal(r.body.items[0].info.concept,"김0수 제작");assert.deepEqual(r.body.items[0].info.topics,["일과 에너지"]);assert(!JSON.stringify(r.body).includes("school_year"));assert(!JSON.stringify(r.body).includes("\"number\""));assert(!JSON.stringify(r.body).includes("file_path"));
+ r=await req("detail",{id:project,include_file:true});assert.equal(r.status,200);assert.equal(r.body.version_id,version);assert.equal(r.body.file_url,"https://example.invalid/private");assert(!JSON.stringify(r.body).includes("original_filename"));
  hidden=true;r=await req("public_file",{id:project});assert.equal(r.status,404);hidden=false;
  r=await req("comment",{id:project,visitor:version,kind:"잘못된 유형",body:"bad"});assert.equal(r.status,400);
  r=await req("comment",{id:project,visitor:version,kind:"좋았던 점",body:"test"});assert.equal(r.status,200);assert.equal(engage.p_nickname,"방문자");assert(engage.p_visitor!==version);
