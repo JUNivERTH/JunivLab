@@ -1,0 +1,111 @@
+import {CONFIG} from "./config.js";
+export const app=document.querySelector("#app");
+export const MODES=["기본모드","게임모드","통합모드"], TOPICS=["힘과 운동","에너지","파동·광학","열역학","전자기","양자역학","상대성이론","기타"];
+export const REACTIONS=[["understand","💡","개념이 잘 이해돼요"],["fun","🎮","재미있어요"],["creative","🎨","아이디어가 창의적이에요"],["physics","🔬","물리적 구현이 훌륭해요"],["support","❤️","응원해요"]];
+export const KINDS=["좋았던 점","개선하면 좋을 점","물리학적 질문","기타 의견"];
+export const fields=[["concept","학습할 수 있는 물리학 개념","이 시뮬레이션을 체험하면 어떤 개념을 이해할 수 있나요?"],["intent","시뮬레이션 기획 의도","이 주제를 선택하고 시뮬레이션으로 구현한 이유는 무엇인가요?"],["description","작품 설명 및 신경 써서 제작한 부분","구현한 기능, 물리적 정확성, 게임화 또는 시각화에서 신경 쓴 점을 작성하세요."],["instructions","시뮬레이션 사용 방법","어떤 조건을 조절하고 무엇을 관찰할 수 있는지 안내하세요."]];
+export function el(tag,attrs={},...children){const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(v===undefined||v===null||v===false)continue;if(k==="class")n.className=v;else if(k.startsWith("on")&&typeof v==="function")n.addEventListener(k.slice(2),v);else if(k==="text")n.textContent=v;else if(k==="checked"||k==="disabled"||k==="required"||k==="selected"||k==="hidden")n[k]=!!v;else if(k==="value")n.value=v;else n.setAttribute(k,v===true?"":String(v));}for(const c of children.flat(Infinity)){if(c!==null&&c!==undefined&&c!==false)n.append(c instanceof Node?c:document.createTextNode(String(c)))}return n}
+export const fmtDate=(v)=>v?new Intl.DateTimeFormat("ko-KR",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Seoul"}).format(new Date(v)):"—";
+export const formatSize=(n)=>n>=1048576?(n/1048576).toFixed(1)+" MB":(n/1024).toFixed(1)+" KB";
+export const badge=(s,cls="")=>el("span",{class:"badge "+cls},s);
+export const button=(s,fn,cls="")=>el("button",{type:"button",class:cls,onclick:fn},s);
+export const link=(s,url,cls="btn")=>el("a",{class:cls,href:url},s);
+export const field=(label,control,help="")=>el("div",{class:"field"},el("label",{for:control.id|| (control.id="f"+crypto.randomUUID())},label),control,help?el("small",{},help):null);
+export const input=(attrs={})=>el("input",attrs);
+export function select(list,value,attrs={}){const n=el("select",attrs,...list.map(x=>Array.isArray(x)?el("option",{value:x[0]},x[1]):el("option",{value:x},x)));if(value!==undefined)n.value=String(value);return n}
+export function hero(title,desc="",label="STUDENT LAB"){return el("section",{class:"hero"},el("p",{class:"eyebrow"},label),el("h1",{},title),desc?el("p",{},desc):null)}
+export function status(){return el("div",{class:"status",role:"status","aria-live":"polite"})}
+export function tell(n,msg="",type=""){n.className="status "+type;n.textContent=msg}
+export function showError(e,n=app){const x=status();tell(x,e.message||String(e),"error");n.replaceChildren(x)}
+export function ready(){return /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(CONFIG.supabaseUrl)&&!!CONFIG.publishableKey}
+export const base=()=>CONFIG.supabaseUrl.replace(/\/$/,"");
+export async function api(action,data={},token=""){
+ if(!ready())throw new Error("서비스 준비 중입니다. 관리자가 Supabase 연동을 완료하면 이용할 수 있습니다.");
+ const res=await fetch(base()+"/functions/v1/junivlab-api",{method:"POST",headers:{"Content-Type":"application/json",apikey:CONFIG.publishableKey,...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify({action,...data}),cache:"no-store",credentials:"omit"});
+ let out;try{out=await res.json()}catch{throw new Error("서버 응답을 확인할 수 없습니다. 설정 또는 네트워크를 확인해 주세요.")}
+ if(!res.ok){const e=new Error(out.error||"요청을 완료하지 못했습니다.");e.status=res.status;throw e}return out
+}
+export function visitor(){let id;try{id=localStorage.getItem("jl-visitor");if(!id){id=crypto.randomUUID();localStorage.setItem("jl-visitor",id)}}catch{id=sessionStorage.getItem("jl-visitor")||crypto.randomUUID();sessionStorage.setItem("jl-visitor",id)}return id}
+export function getId(){return new URLSearchParams(location.search).get("id")||""}
+export function mask(n){const c=Array.from(n.replace(/\s/g,""));return c.length<=1?"0":c.length===2?c[0]+"0":c[0]+"0".repeat(c.length-2)+c.at(-1)}
+export function metrics(c={}){return el("div",{class:"stats"},el("span",{},"▶ "+(c.views||0)),el("span",{},"💬 "+(c.comments||0)),el("span",{},"♥ "+Object.values(c.reactions||{}).reduce((a,b)=>a+Number(b),0)))}
+export function formInfo(initial={}){
+ const defaultYear=Number(new Intl.DateTimeFormat("en",{year:"numeric",timeZone:"Asia/Seoul"}).format(new Date()));
+ const year=input({type:"number",min:2000,max:2100,value:initial.school_year??defaultYear,required:true});
+ const title=input({maxlength:150,required:true,placeholder:"작품의 제목",value:initial.title||""});
+ const mode=select(MODES,initial.mode||"기본모드",{required:true});
+ const team=select([["individual","개인 제작"],["team","팀 제작"]],(initial.members||[]).length>1?"team":"individual");
+ const members=el("div"),addBtn=button("＋ 팀원 추가",()=>{if(members.children.length<30)addMember({});else alert("최대 30명까지 등록할 수 있습니다.")},"small");
+ function addMember(m={}){
+  const grade=select([1,2,3],m.grade||2,{required:true}),room=select(Array.from({length:30},(_,i)=>i+1),m.room||1,{required:true}),name=input({required:true,maxlength:50,placeholder:"이름",value:m.name||""});
+  const row=el("div",{class:"member"},field("학년",grade),field("반",room),el("div",{class:"name"},field("이름",name)));
+  row._values=()=>({grade:Number(grade.value),room:Number(room.value),name:name.value.trim()});
+  const del=button("삭제",()=>{if(members.children.length>1)row.remove()},"small");row.append(del);members.append(row);
+ }
+ for(const m of initial.members?.length?initial.members:[{}])addMember(m);
+ function sync(){if(team.value==="individual"){while(members.children.length>1)members.lastChild.remove();addBtn.hidden=true}else addBtn.hidden=false;for(const row of members.children)row.lastChild.hidden=team.value==="individual"}
+ team.addEventListener("change",()=>{if(team.value==="individual"&&members.children.length>1&&!confirm("대표 제작자 외 입력한 팀원 정보를 지울까요?")){team.value="team";return}sync()});sync();
+ const boxes=TOPICS.map(t=>{const chk=input({type:"checkbox",value:t,checked:(initial.topics||[]).includes(t)});return [chk,el("label",{class:"check"},chk,t)]});
+ const values=fields.map(([key,label,placeholder])=>{const a=el("textarea",{rows:3,maxlength:key==="description"?10000:6000,placeholder},initial[key]||"");return [key,a,field(label,a,"선택 입력")]});
+ const node=el("div",{class:"stack"},
+  el("section",{class:"panel stack"},el("h2",{},"제작자 정보"),el("div",{class:"grid2"},field("학년도",year),field("제작 형태",team)),members,addBtn,el("small",{},"학년·반·실명은 관리자에게만 제공됩니다. 공개 화면에서는 이름 중간을 0으로 표시합니다.")),
+  el("section",{class:"panel stack"},el("h2",{},"작품 정보"),field("작품 제목",title),field("카테고리 1 · 유형 (1개)",mode),el("fieldset",{},el("legend",{},"카테고리 2 · 물리학 영역 (중복 선택)"),el("div",{class:"grid2"},boxes.map(x=>x[1])))),
+  el("section",{class:"panel stack"},el("h2",{},"시뮬레이션 설명"),el("small",{},"워크북 내용을 활용할 수 있습니다. 모든 항목은 선택이며, 작품 페이지에서 접힌 상태로 제공됩니다."),values.map(x=>x[2])));
+ function get(){const topics=boxes.filter(x=>x[0].checked).map(x=>x[0].value);if(!topics.length)throw new Error("물리학 영역을 한 가지 이상 선택하세요.");return{school_year:Number(year.value),title:title.value,mode:mode.value,topics,members:[...members.children].map(n=>n._values()),...Object.fromEntries(values.map(x=>[x[0],x[1].value]))}}
+ return {node,get};
+}
+export async function thumbnail(file){
+ if(!file)return null;if(!/^image\/(png|jpeg|webp)$/.test(file.type))throw new Error("PNG, JPG, WebP 이미지만 첨부하세요.");
+ const bitmap=await createImageBitmap(file);try{for(const w of [960,640,480,320]){const h=Math.round(w*9/16),c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#101827";x.fillRect(0,0,w,h);const scale=Math.min(w/bitmap.width,h/bitmap.height);x.drawImage(bitmap,(w-bitmap.width*scale)/2,(h-bitmap.height*scale)/2,bitmap.width*scale,bitmap.height*scale);const data=c.toDataURL("image/png").split(",")[1];if(data.length<850000)return data}throw new Error("대표 이미지를 축소할 수 없습니다.")}finally{bitmap.close()}
+}
+export const CSP="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; worker-src blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+export function isolatedHTML(raw){return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+CSP+'"><meta name="referrer" content="no-referrer">'+raw}
+export function player(getUrl,{label="시뮬레이션",onStart=()=>{},autoplay=false}={}){
+ const area=el("div",{class:"framearea"}),exit=button("전체 화면 닫기",()=>document.exitFullscreen?.(),"close-full small"),message=status();
+ let iframe=null,busy=false;
+ const fullscreen=button("⛶ 전체 화면",async()=>{try{await area.requestFullscreen()}catch{tell(message,"이 브라우저에서는 전체 화면을 지원하지 않습니다.","error")}},"small");
+ const reload=button("↻ 다시 실행",()=>start(),"small");
+ async function start(){if(busy)return;busy=true;reload.disabled=true;tell(message,"불러오는 중…");try{const url=await getUrl();const r=await fetch(url,{credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store"});if(!r.ok)throw new Error("파일 다운로드에 실패했습니다.");const content=await r.text();
+  if(iframe)iframe.remove();iframe=el("iframe",{sandbox:"allow-scripts",referrerpolicy:"no-referrer",title:label,allow:"camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'"});iframe.srcdoc=isolatedHTML(content);area.replaceChildren(iframe,exit);tell(message);Promise.resolve(onStart()).catch(()=>{});
+ }catch(e){tell(message,e.message,"error")}finally{busy=false;reload.disabled=false}}
+ area.append(el("div",{class:"start"},el("div",{},el("h2",{},"시뮬레이션 체험"),el("p",{class:"muted"},"버튼을 누르면 작품을 시작합니다.")),button("▶ 체험 시작",start,"primary")));
+ const node=el("section",{class:"frame-shell"},el("div",{class:"frame-toolbar"},el("strong",{},label),el("div",{class:"row"},reload,fullscreen)),message,area);
+ if(autoplay)start();return {node,start,stop(){iframe?.remove();iframe=null}};
+}
+export async function directUpload(url,file,onProgress){
+ return new Promise((resolve,reject)=>{const x=new XMLHttpRequest();x.open("PUT",url);x.setRequestHeader("Content-Type","application/octet-stream");x.upload.onprogress=e=>{if(e.lengthComputable)onProgress(e.loaded/e.total)};x.onload=()=>x.status>=200&&x.status<300?resolve():reject(new Error("파일 업로드 실패 ("+x.status+"). 용량 및 저장소 상태를 확인해 주세요."));x.onerror=()=>reject(new Error("네트워크 오류로 업로드하지 못했습니다."));x.send(file)});
+}
+
+// TUS signed-upload protocol for larger files. In-page retry keeps the offset/URL.
+export async function resumableUpload(reservation,file,onProgress){
+ const endpoint=base().replace(/\.supabase\.co$/, ".storage.supabase.co")+"/storage/v1/upload/resumable";
+ const headers={"Tus-Resumable":"1.0.0","x-signature":reservation.upload_token,apikey:CONFIG.publishableKey};
+ const meta=Object.entries({bucketName:"jl-source",objectName:reservation.path,contentType:"application/octet-stream",cacheControl:"3600"}).map(([k,v])=>k+" "+btoa(v)).join(",");
+ if(!reservation.tusUrl){
+  const r=await fetch(endpoint,{method:"POST",headers:{...headers,"Upload-Length":String(file.size),"Upload-Metadata":meta},credentials:"omit"});
+  if(!r.ok||!r.headers.get("Location"))throw new Error("대용량 업로드 시작에 실패했습니다 ("+r.status+").");
+  const u=new URL(r.headers.get("Location"),endpoint);
+  if(u.origin!==new URL(endpoint).origin&&u.origin!==new URL(base()).origin)throw new Error("업로드 주소가 올바르지 않습니다.");
+  reservation.tusUrl=u.href;reservation.offset=0;
+ }
+ let offset=reservation.offset||0,failures=0,chunk=6*1024*1024;
+ if(reservation.needsHead){
+  const r=await fetch(reservation.tusUrl,{method:"HEAD",headers,credentials:"omit"});
+  if(!r.ok)throw new Error("업로드 세션이 만료되었습니다. 파일을 다시 선택해 제출하세요.");
+  offset=Number(r.headers.get("Upload-Offset"));reservation.offset=offset;reservation.needsHead=false;
+ }
+ while(offset<file.size){
+  try{
+   const r=await fetch(reservation.tusUrl,{method:"PATCH",headers:{...headers,"Content-Type":"application/offset+octet-stream","Upload-Offset":String(offset)},body:file.slice(offset,Math.min(file.size,offset+chunk)),credentials:"omit"});
+   if(!r.ok)throw new Error("업로드 오류 "+r.status);
+   const next=Number(r.headers.get("Upload-Offset"));
+   if(!Number.isFinite(next)||next<=offset||next>file.size)throw new Error("업로드 오프셋 오류");
+   reservation.offset=offset=next;failures=0;onProgress(offset/file.size);
+  }catch(e){
+   reservation.needsHead=true;
+   if(++failures>3)throw new Error("네트워크 오류입니다. 이 화면에서 다시 제출하면 중단된 지점부터 이어서 시도합니다.");
+   await new Promise(r=>setTimeout(r,failures*1200));
+   try{const h=await fetch(reservation.tusUrl,{method:"HEAD",headers,credentials:"omit"});if(h.ok&&h.headers.get("Upload-Offset")!==null){const n=Number(h.headers.get("Upload-Offset"));if(Number.isFinite(n)&&n>=0&&n<=file.size){reservation.offset=offset=n;reservation.needsHead=false}}}catch{}
+  }
+ }
+}
